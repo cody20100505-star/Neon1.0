@@ -375,7 +375,7 @@ function openSubMenu(tabId, titleText) {
     if(tabId === 'level-select') {
         renderLevelSelect();
         if(!pData.tutSubLevels) {
-            showSubTutorial("🗺️ 關卡選擇指南", "這裡會顯示您目前可挑戰的區域。<br><br>● 必須先通關簡單難度，才能解鎖後續難度。<br>● 越後面的關卡路徑會越短、敵人攻勢越猛烈！<br>● <b>首通獎勵</b>會給予珍貴的鑽石，請盡全力攻克！");
+            showSubTutorial("🗺️ 關卡選擇指南", "這裡會顯示您目前可挑戰的區域。<br><br>● 必須先通關簡單難度，才能解鎖後續難度。<br>● 越後面的關卡路徑會越短、敵人攻勢越猛烈！<br>● 各難度的<b>首通獎勵</b>都會給予珍貴的鑽石，請盡全力攻克所有難度！");
             pData.tutSubLevels = true; saveData();
         }
     } else if (tabId === 'loadout') {
@@ -428,22 +428,24 @@ function renderLevelSelect() {
 
 function showLevelDetail(lvl) {
     const prog = pData.progress[lvl.id];
-    const isFirstClear = !prog || (prog.easy === 0 && prog.normal === -1 && prog.hard === -1);
     
-    let rewardText = isFirstClear ?
-        `<span style="color:var(--neon-yellow)">🏆 首通獎勵：金錢 ${lvl.rewardGold} / 鑽石 ${lvl.rewardGem}</span>` : 
-        `<span style="color:#aaa">🔁 重複挑戰：金錢 ${lvl.rewardGold} (無鑽石)</span>`;
-
+    // UI 更新：將獎勵顯示改為更明確的各難度首通與重複挑戰說明
     let html = `<h3 style="color:#aaa; margin:0">第 ${lvl.id} 關</h3>
                 <h2 style="color:var(--neon-green); margin-top:5px;">${lvl.name}</h2>
-                <p style="margin-bottom: 20px;">${rewardText}</p>
+                <div style="font-size:13px; color:#ddd; margin-bottom:15px; text-align:left; background:rgba(0,0,0,0.5); padding:10px; border-radius:5px; border:1px solid #444;">
+                    <strong style="color:var(--neon-yellow)">🏆 首次通關獎勵 (各難度獨立領取)</strong><br>
+                    <span style="color:var(--neon-green)">簡單:</span> 金錢 ${lvl.rewardGold} / 鑽石 ${lvl.rewardGem}<br>
+                    <span style="color:var(--neon-yellow)">普通:</span> 金錢 ${Math.floor(lvl.rewardGold * 1.5)} / 鑽石 ${lvl.rewardGem + 2}<br>
+                    <span style="color:var(--neon-red)">困難:</span> 金錢 ${lvl.rewardGold * 2} / 鑽石 ${lvl.rewardGem + 5}<br>
+                    <span style="color:#aaa; font-size:11px;">※ 重複挑戰該難度僅獲得金錢，無首通鑽石。無傷通關金錢獎勵額外 +50%！</span>
+                </div>
                 <div style="display:flex;gap:10px;justify-content:center; margin-bottom:20px;">`;
                 
     html += `<button class="btn btn-primary" onclick="startGame(${lvl.id}, 'easy')">簡單 ${prog.easy>0?'(已通關)':''}</button>`;
     const normalLock = prog.easy > 0 ? '' : 'disabled';
-    html += `<button class="btn btn-primary" ${normalLock} onclick="startGame(${lvl.id}, 'normal')">普通</button>`;
+    html += `<button class="btn btn-primary" ${normalLock} onclick="startGame(${lvl.id}, 'normal')">普通 ${prog.normal>0?'(已通關)':''}</button>`;
     const hardLock = prog.normal > 0 ? '' : 'disabled';
-    html += `<button class="btn btn-red" ${hardLock} onclick="startGame(${lvl.id}, 'hard')">困難</button>`;
+    html += `<button class="btn btn-red" ${hardLock} onclick="startGame(${lvl.id}, 'hard')">困難 ${prog.hard>0?'(已通關)':''}</button>`;
     
     html += `</div><button class="btn" onclick="closeModal()">取消</button>`;
     showModalContent(html);
@@ -676,14 +678,19 @@ function startGame(lvlId, diff) {
     const pathData = generateGridPath(lvlId);
     gameSpeedMult = 1; document.getElementById('btn-speed').innerText = `⏩ 1x`;
     
-    let startingInGameGold = 50 + ((lvlId - 1) * 10);
-
-    // 🛠️ 新增邏輯：依照難度動態設定敵軍生成間距 (Spawn Interval)
-    let dynamicInterval = 0.8; // 預設普通 (Normal)
-    if (diff === 'easy') {
-        dynamicInterval = 1.2; // 簡單：間距拉大，無壓力點殺
+    // 🛠️ 更新：場內初始資金隨難度而增加，且基底稍微調高
+    let startingInGameGold = 50 + ((lvlId - 1) * 15);
+    if (diff === 'normal') {
+        startingInGameGold = Math.floor(startingInGameGold * 1.5);
     } else if (diff === 'hard') {
-        dynamicInterval = 0.4; // 困難：間距縮短，高壓密集
+        startingInGameGold = Math.floor(startingInGameGold * 2.5);
+    }
+
+    let dynamicInterval = 0.8; 
+    if (diff === 'easy') {
+        dynamicInterval = 1.2; 
+    } else if (diff === 'hard') {
+        dynamicInterval = 0.4; 
     }
 
     gameState = {
@@ -691,7 +698,7 @@ function startGame(lvlId, diff) {
         wave: 0, maxWave: 10, enemiesAlive: 0,
         pathPoints: pathData.pts, pathCells: pathData.cells,
         towers: [], enemies: [], projectiles: [], particles: [],
-        spawnQueue: [], spawnTimer: 0, spawnInterval: dynamicInterval, // ✅ 套用動態間距
+        spawnQueue: [], spawnTimer: 0, spawnInterval: dynamicInterval, 
         selectedTowerToBuild: null, selectedTowerOnMap: null
     };
 
@@ -856,22 +863,20 @@ function spawnNextWave() {
     const eTypeIdx = getNextWaveEnemyIndex();
     const baseEnemy = ENEMY_DB[eTypeIdx];
     
-    // 注意：在此先將波數 +1，確保底下的血量公式帶入的是當前要生成的正確波數
     gameState.wave++; 
 
-    // 🛠️ 重構邏輯：設定絕對難度倍率
+    // 🛠️ 更新：普通難度敵人血量改為 1.2 倍
     let hpMult = 1.0;
     if (gameState.diff === 'easy') {
-        hpMult = 0.3; // 簡單模式 0.3 倍
+        hpMult = 0.3; 
     } else if (gameState.diff === 'normal') {
-        hpMult = 1.0; // 普通模式 1.0 倍
+        hpMult = 1.2; // 👈 這裡調整為 1.2 倍
     } else {
-        hpMult = 2.5; // 困難模式 2.5 倍
+        hpMult = 2.5; 
     }
     
-    // 🛠️ 重構邏輯：新版基礎血量公式 (完全脫離敵軍圖鑑 ID)
     let dynamicBaseHp = 30 + (gameState.level * 10) + (gameState.wave * 5);
-    let finalHp = dynamicBaseHp * hpMult; // 計算最終血量
+    let finalHp = dynamicBaseHp * hpMult; 
 
     let enemyCount = 10 + (gameState.level * 2) + (gameState.wave * 3);
     if(gameState.level === 1) {
@@ -881,7 +886,7 @@ function spawnNextWave() {
     for(let i=0; i<enemyCount; i++) {
         gameState.spawnQueue.push({
             ...baseEnemy, 
-            hp: finalHp, maxHp: finalHp, // ✅ 套用計算好的最終血量
+            hp: finalHp, maxHp: finalHp, 
             x: gameState.pathPoints[0].x, y: gameState.pathPoints[0].y,
             pathIdx: 0, active: false
         });
@@ -915,14 +920,11 @@ function checkWaveEnd() {
     }
 }
 
-// 【修復：失敗保底補償機制】
 function defeatGame() {
     isGaming = false;
     const lvlInfo = LEVEL_DB[gameState.level - 1];
     let failReward = 0;
     
-    // 計算失敗獎勵金：(該關卡總金幣 / 總波數) * 當前推進的波數
-    // 使用 Math.floor 無條件捨去，確保數值乾淨
     if (gameState.wave > 0) {
         failReward = Math.floor((lvlInfo.rewardGold / gameState.maxWave) * gameState.wave);
     }
@@ -945,7 +947,6 @@ function gameLoop(timestamp) {
 
     updateEngine(dt);
     drawEngine();
-    // 修改：判定血量歸零時進入專屬的結算函數
     if(gameState.hp <= 0) { defeatGame(); return; }
     
     if(gameState.wave === gameState.maxWave && gameState.enemiesAlive === 0 && gameState.spawnQueue.length === 0) { winGame(); return; }
@@ -1111,32 +1112,52 @@ function drawEngine() {
 function winGame() {
     isGaming = false;
     const lvlInfo = LEVEL_DB[gameState.level-1];
-    const prog = pData.progress[gameState.level];
-    const isFirstClear = !prog || (prog.easy === 0 && prog.normal === -1 && prog.hard === -1);
+    const diffKey = gameState.diff;
     
-    let goldReward = lvlInfo.rewardGold;
-    let gemReward = isFirstClear ? lvlInfo.rewardGem : 0; 
+    // 確保進度物件存在
+    if(!pData.progress[gameState.level]) pData.progress[gameState.level] = {easy:0, normal:-1, hard:-1};
+    
+    // 🛠️ 更新：改為判斷該「特定難度」是否為首次通關 (進度小於等於 0 代表未通關過)
+    const isFirstClearForDiff = pData.progress[gameState.level][diffKey] <= 0;
+    
+    let baseGold = lvlInfo.rewardGold;
+    let baseGem = lvlInfo.rewardGem;
+    
+    // 依照難度提升基礎金錢與額外的鑽石獎勵
+    if (diffKey === 'normal') { baseGold = Math.floor(baseGold * 1.5); baseGem += 2; }
+    if (diffKey === 'hard') { baseGold = baseGold * 2.0; baseGem += 5; }
+    
+    let goldReward = baseGold;
+    // 只要是該難度的首通，就會給鑽石
+    let gemReward = isFirstClearForDiff ? baseGem : 0; 
     
     if(gameState.hp === gameState.maxHp) { 
         goldReward = Math.floor(goldReward * 1.5);
-        if (isFirstClear) gemReward = Math.floor(gemReward * 1.5); 
+        if (isFirstClearForDiff) gemReward = Math.floor(gemReward * 1.5); 
     }
     
     pData.gold += goldReward;
     pData.diamond += gemReward;
     
-    if(gameState.level === pData.maxStage && gameState.level < 20) pData.maxStage++;
+    // 只有打簡單模式才會推進「最大關卡解鎖進度」，防止跳關亂序
+    if(gameState.level === pData.maxStage && gameState.level < 20 && diffKey === 'easy') pData.maxStage++;
+    
     const newUnlocked = TOWER_DB.filter(t => t.unlockStage <= pData.maxStage && !pData.unlockedTowers.includes(t.id));
     newUnlocked.forEach(t => pData.unlockedTowers.push(t.id));
 
-    const diffKey = gameState.diff;
-    if(!pData.progress[gameState.level]) pData.progress[gameState.level] = {easy:0, normal:-1, hard:-1};
+    // 更新該難度的通關星數
     pData.progress[gameState.level][diffKey] = (gameState.hp === gameState.maxHp) ? 3 : 1;
+    
+    // 🛠️ 更新解鎖邏輯：通關簡單解鎖普通，通關普通解鎖困難
     if(diffKey === 'easy' && pData.progress[gameState.level].normal === -1) pData.progress[gameState.level].normal = 0;
-    if(gameState.level < 20 && !pData.progress[gameState.level+1]) pData.progress[gameState.level+1] = {easy:0, normal:-1, hard:-1};
+    if(diffKey === 'normal' && pData.progress[gameState.level].hard === -1) pData.progress[gameState.level].hard = 0;
+    
+    // 只有通關簡單模式，才會解鎖下一關
+    if(gameState.level < 20 && diffKey === 'easy' && !pData.progress[gameState.level+1]) pData.progress[gameState.level+1] = {easy:0, normal:-1, hard:-1};
+    
     saveData();
     let alertMsg = `🎉 區域突破成功！\n獲得金錢: ${goldReward}\n`;
-    if (gemReward > 0) alertMsg += `獲得鑽石: ${gemReward} (首通)\n`;
+    if (gemReward > 0) alertMsg += `獲得鑽石: ${gemReward} (該難度首通)\n`;
     if (newUnlocked.length > 0) alertMsg += `\n解鎖全新科技防禦塔！`;
     alert(alertMsg); quitGame();
 }
@@ -1174,9 +1195,12 @@ window.verifyCheat = function() {
     const val = document.getElementById('cheat-input').value;
     if(val === 'Cody._.0505') {
         pData.gold += 99999; pData.diamond += 99999; pData.maxStage = 20;
-        for(let i=1; i<=20; i++) { if(!pData.progress[i]) pData.progress[i] = {easy:0, normal:-1, hard:-1}; }
+        // 🛠️ 更新：強制解鎖時，把 20 關的所有難度全部設為 3 星通關
+        for(let i=1; i<=20; i++) { 
+            pData.progress[i] = {easy:3, normal:3, hard:3}; 
+        }
         pData.unlockedTowers = TOWER_DB.map(t=>t.id); saveData();
-        alert('系統覆寫成功！已解鎖全 20 關卡與全 25 防禦塔。'); closeModal();
+        alert('系統覆寫成功！已解鎖全 20 關卡與全難度，並獲得全 25 防禦塔。'); closeModal();
         if(document.getElementById('level-select').classList.contains('active')) renderLevelSelect();
         if(document.getElementById('loadout').classList.contains('active')) renderLoadout();
     } else { alert('無效的授權碼！'); }
